@@ -538,8 +538,16 @@ function parseFeed(input) {
   return { situations, parsed };
 }
 
+function responsePreview(body) {
+  return String(body || '')
+    .replace(/[\\u0000-\\u001f\\u007f]+/g, ' ')
+    .replace(/\\s+/g, ' ')
+    .trim()
+    .slice(0, 240);
+}
+
 async function fetchFeed() {
-  let lastValidationError;
+  let lastFailure;
   for (let attempt = 0; attempt < 3; attempt++) {
     const response = await fetchWithRetry(FEED_URL, {
       timeoutMs: 20000,
@@ -550,16 +558,39 @@ async function fetchFeed() {
         'user-agent': 'WuppertalLive/1.0'
       }
     });
-    if (!response.ok) throw new Error('Mobidrom HTTP ' + response.status);
+    const contentType = response.headers.get('content-type') || 'unknown';
     const xml = await response.text();
+    const details = {
+      status: response.status,
+      contentType,
+      characters: xml.length,
+      preview: responsePreview(xml)
+    };
+
+    if (!response.ok) {
+      throw new Error('Mobidrom HTTP ' + response.status +
+        ' (content-type: ' + contentType + ', body: ' + details.preview + ')');
+    }
+
     try {
       return validateFeedEnvelope(xml);
     } catch (error) {
-      lastValidationError = error;
+      lastFailure = {
+        ...details,
+        reason: error?.message || 'invalid XML'
+      };
       if (attempt < 2) await sleep(1000 * (attempt + 1));
     }
   }
-  throw new Error('Mobidrom feed failed integrity validation after 3 attempts: ' + (lastValidationError?.message || 'invalid XML'));
+
+  throw new Error(
+    'Mobidrom feed failed integrity validation after 3 attempts: ' +
+    (lastFailure?.reason || 'invalid XML') +
+    '; HTTP ' + lastFailure?.status +
+    '; content-type=' + lastFailure?.contentType +
+    '; characters=' + lastFailure?.characters +
+    '; body-preview="' + lastFailure?.preview + '"'
+  );
 }
 
 export async function run(ctx) {
