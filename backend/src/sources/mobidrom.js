@@ -53,7 +53,7 @@ function escapeRegExp(value) {
 function tagValues(xml, tag) {
   const escaped = escapeRegExp(tag);
   const re = new RegExp(
-    `<(?:[\\w.-]+:)?${escaped}\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?${escaped}\\s*>`,
+    `<(?:[\\w.-]+:)?${escaped}\\b[^>]*>([\s\\S]*?)<\\/(?:[\\w.-]+:)?${escaped}\s*>`,
     'gi'
   );
   return [...xml.matchAll(re)].map((match) => cleanText(match[1])).filter(Boolean);
@@ -79,7 +79,7 @@ function attributeValue(attributes, names) {
   for (const name of names) {
     const escaped = escapeRegExp(name);
     const match = attributes.match(
-      new RegExp(`(?:^|\\s)${escaped}\\s*=\\s*["']([^"']+)["']`, 'i')
+      new RegExp(`(?:^|\s)${escaped}\s*=\s*["']([^"']+)["']`, 'i')
     );
     if (match) return decodeXml(match[1]);
   }
@@ -89,7 +89,7 @@ function attributeValue(attributes, names) {
 function elementBlocks(xml, name) {
   const escaped = escapeRegExp(name);
   const re = new RegExp(
-    `<(?:[\\w.-]+:)?${escaped}\\b[^>]*>[\\s\\S]*?<\\/(?:[\\w.-]+:)?${escaped}\\s*>`,
+    `<(?:[\\w.-]+:)?${escaped}\\b[^>]*>[\s\\S]*?<\\/(?:[\\w.-]+:)?${escaped}\s*>`,
     'gi'
   );
   return [...xml.matchAll(re)].map((match) => match[0]);
@@ -510,13 +510,13 @@ function validateFeedEnvelope(input) {
   const rootOpen = xml.match(/<(?:([\w.-]+):)?d2LogicalModel\b[^>]*>/i);
   if (!rootOpen) throw new Error('Mobidrom returned unexpected DATEX II XML: missing d2LogicalModel root');
   const rootName = rootOpen[1] ? rootOpen[1] + ':d2LogicalModel' : 'd2LogicalModel';
-  const rootClose = new RegExp('</' + escapeRegExp(rootName) + '\\s*>\\s*(?:(?:<!--[\\s\\S]*?-->)\\s*)*$', 'i');
+  const rootClose = new RegExp('</' + escapeRegExp(rootName) + '\s*>\s*(?:(?:<!--[\s\\S]*?-->)\s*)*$', 'i');
   const rootCloseMatch = rootClose.exec(xml);
   if (!rootCloseMatch) throw new Error('Mobidrom returned incomplete or malformed DATEX II XML: root closing tag is missing or trailing content is present');
   const payloadOpen = xml.match(/<(?:([\w.-]+):)?payloadPublication\b[^>]*>/i);
   if (!payloadOpen) throw new Error('Mobidrom returned malformed DATEX II XML: payloadPublication is missing');
   const payloadName = payloadOpen[1] ? payloadOpen[1] + ':payloadPublication' : 'payloadPublication';
-  const payloadClose = new RegExp('</' + escapeRegExp(payloadName) + '\\s*>', 'i');
+  const payloadClose = new RegExp('</' + escapeRegExp(payloadName) + '\s*>', 'i');
   if (!payloadClose.test(xml.slice(payloadOpen.index + payloadOpen[0].length, rootCloseMatch.index))) {
     throw new Error('Mobidrom returned incomplete DATEX II XML: payloadPublication closing tag is missing');
   }
@@ -540,8 +540,8 @@ function parseFeed(input) {
 
 function responsePreview(body) {
   return String(body || '')
-    .replace(/[\\u0000-\\u001f\\u007f]+/g, ' ')
-    .replace(/\\s+/g, ' ')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 240);
 }
