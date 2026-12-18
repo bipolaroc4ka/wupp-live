@@ -1,6 +1,6 @@
 
 import { inCityBbox } from '../config.js';
-import { fetchWithRetry, ISO, truncate, shortId } from '../util.js';
+import { fetchWithRetry, ISO, truncate, shortId, sleep } from '../util.js';
 import { extractStreet, geocodeStreet } from '../geo.js';
 import { syncSource } from '../events.js';
 import { berlinToUtc, berlinYMD } from '../time.js';
@@ -502,11 +502,29 @@ async function makeEvent(ctx, situation) {
   };
 }
 
-function parseFeed(xml) {
-  if (!/<(?:[\w.-]+:)?d2LogicalModel\b/i.test(xml)) {
-    throw new Error('Mobidrom returned unexpected DATEX II XML');
+function validateFeedEnvelope(input) {
+  const xml = String(input || '').replace(/^\uFEFF/, '').trim();
+  if (xml.length < 1000) {
+    throw new Error('Mobidrom returned an unexpectedly small XML feed (' + xml.length + ' characters)');
   }
+  const rootOpen = xml.match(/<(?:([\w.-]+):)?d2LogicalModel\b[^>]*>/i);
+  if (!rootOpen) throw new Error('Mobidrom returned unexpected DATEX II XML: missing d2LogicalModel root');
+  const rootName = rootOpen[1] ? rootOpen[1] + ':d2LogicalModel' : 'd2LogicalModel';
+  const rootClose = new RegExp('</' + escapeRegExp(rootName) + '\\s*>\\s*(?:(?:<!--[\\s\\S]*?-->)\\s*)*$', 'i');
+  const rootCloseMatch = rootClose.exec(xml);
+  if (!rootCloseMatch) throw new Error('Mobidrom returned incomplete or malformed DATEX II XML: root closing tag is missing or trailing content is present');
+  const payloadOpen = xml.match(/<(?:([\w.-]+):)?payloadPublication\b[^>]*>/i);
+  if (!payloadOpen) throw new Error('Mobidrom returned malformed DATEX II XML: payloadPublication is missing');
+  const payloadName = payloadOpen[1] ? payloadOpen[1] + ':payloadPublication' : 'payloadPublication';
+  const payloadClose = new RegExp('</' + escapeRegExp(payloadName) + '\\s*>', 'i');
+  if (!payloadClose.test(xml.slice(payloadOpen.index + payloadOpen[0].length, rootCloseMatch.index))) {
+    throw new Error('Mobidrom returned incomplete DATEX II XML: payloadPublication closing tag is missing');
+  }
+  return xml;
+}
 
+function parseFeed(input) {
+  const xml = validateFeedEnvelope(input);
   const situations = situationBlocks(xml);
   if (!situations.length) {
     throw new Error('No DATEX II situation elements found; refusing empty sync');
@@ -521,22 +539,27 @@ function parseFeed(xml) {
 }
 
 async function fetchFeed() {
-  const response = await fetchWithRetry(FEED_URL, {
-    timeoutMs: 20000,
-    retries: 2,
-    backoffMs: 1000,
-    headers: {
-      accept: 'application/xml, text/xml, application/octet-stream',
-      'user-agent': 'WuppertalLive/1.0'
+  let lastValidationError;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const response = await fetchWithRetry(FEED_URL, {
+      timeoutMs: 20000,
+      retries: 2,
+      backoffMs: 1000,
+      headers: {
+        accept: 'application/xml, text/xml, application/octet-stream',
+        'user-agent': 'WuppertalLive/1.0'
+      }
+    });
+    if (!response.ok) throw new Error('Mobidrom HTTP ' + response.status);
+    const xml = await response.text();
+    try {
+      return validateFeedEnvelope(xml);
+    } catch (error) {
+      lastValidationError = error;
+      if (attempt < 2) await sleep(1000 * (attempt + 1));
     }
-  });
-  if (!response.ok) throw new Error(`Mobidrom HTTP ${response.status}`);
-
-  const xml = await response.text();
-  if (!xml || xml.length < 1000) {
-    throw new Error('Mobidrom returned an unexpectedly small XML feed');
   }
-  return xml;
+  throw new Error('Mobidrom feed failed integrity validation after 3 attempts: ' + (lastValidationError?.message || 'invalid XML'));
 }
 
 export async function run(ctx) {

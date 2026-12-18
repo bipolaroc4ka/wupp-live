@@ -439,6 +439,29 @@ console.log('\n[mobidrom] DATEX II: типы ограничений, време�
   eq([closed.expires_at, closed.event_time !== null], [null, true], 'без даты окончания срока нет (закрывается по исчезновению из ленты)');
   r = await runSource(env, 'mobidrom');
   eq(r.changes, 0, 'повторный запуск ничего не меняет');
+
+  // HTTP 200 с временно неполным XML не должен приводить к синхронизации пустого фида.
+  let retryCalls = 0;
+  globalThis.fetch = async (url, init) => {
+    if (!/mobilitaetsdaten\.nrw/.test(String(url))) return realFetch(url, init);
+    retryCalls++;
+    return new Response(retryCalls === 1 ? '<d2LogicalModel><payloadPublication>' : xml, { status: 200 });
+  };
+  r = await runSource(env, 'mobidrom');
+  ok(r.ok && retryCalls === 2, 'повреждённый ответ HTTP 200 повторно запрашивается, затем валидный фид принимается');
+
+  const beforeBadFeed = await rows(env, "SELECT id, status, miss_count FROM events WHERE source = 'mobidrom' ORDER BY id");
+  let badFeedCalls = 0;
+  globalThis.fetch = async (url, init) => {
+    if (!/mobilitaetsdaten\.nrw/.test(String(url))) return realFetch(url, init);
+    badFeedCalls++;
+    return new Response('<d2LogicalModel><payloadPublication>', { status: 200 });
+  };
+  r = await runSource(env, 'mobidrom');
+  const afterBadFeed = await rows(env, "SELECT id, status, miss_count FROM events WHERE source = 'mobidrom' ORDER BY id");
+  ok(!r.ok && badFeedCalls === 3, 'три повреждённых ответа приводят к безопасной ошибке');
+  eq(afterBadFeed, beforeBadFeed, 'повреждённый фид не меняет events и miss_count');
+
   // в ленте нет работ в Вуппертале (вся геометрия разобрана и лежит за городом): это пустой результат, а не ошибка
   const xmlOut = `<?xml version="1.0"?><d2LogicalModel xmlns="http://datex2.eu/schema/2/2_0"><payloadPublication>
     <situation id="S4">${rec('R4', 'MaintenanceWorks', { comment: 'Baustelle Düsseldorf Königsallee', pos: '51.2200 6.7700' })}</situation>
