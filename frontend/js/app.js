@@ -437,7 +437,8 @@
   function renderList(evs) {
     const list = $('#list');
     if (!evs.length) {
-      const msg = !state.loaded ? t('loading') : state.tab === 'long' ? t('emptyLong') : t('empty');
+      const msg = !state.loaded ? t('loading') : state.tab === 'long' ? t('emptyLong') :
+        (!state.events.length && !filterCount() ? t('emptyNoEvents') : t('empty'));
       const reset = state.loaded && filterCount() ? el('button', { class: 'btn', type: 'button', text: t('resetFilters') }) : null;
       if (reset) reset.addEventListener('click', resetFilters);
       list.replaceChildren(el('li', { class: 'empty' }, msg, reset ? el('br') : null, reset));
