@@ -543,7 +543,7 @@ function responsePreview(body) {
     .replace(/[\u0000-\u001f\u007f]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, 240);
+    .slice(0, 1000);
 }
 
 async function fetchFeed() {
