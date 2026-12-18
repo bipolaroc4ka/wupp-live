@@ -462,6 +462,27 @@ console.log('\n[mobidrom] DATEX II: типы ограничений, време�
   ok(!r.ok && badFeedCalls === 3, 'три повреждённых ответа приводят к безопасной ошибке');
   eq(afterBadFeed, beforeBadFeed, 'повреждённый фид не меняет events и miss_count');
 
+  // Пустая публикация — успешный результат только при свежем publicationTime.
+  const emptyFresh = `<?xml version="1.0"?><d2LogicalModel xmlns="http://datex2.eu/schema/2/2_0"><exchange></exchange><payloadPublication xsi:type="SituationPublication" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><publicationTime>${new Date().toISOString()}</publicationTime><publicationCreator><country>de</country><nationalIdentifier>NRW</nationalIdentifier></publicationCreator></payloadPublication></d2LogicalModel>`;
+  globalThis.fetch = async (url, init) => /mobilitaetsdaten\.nrw/.test(String(url)) ? new Response(emptyFresh, { status: 200 }) : realFetch(url, init);
+  const beforeEmpty = await rows(env, "SELECT id, status, miss_count FROM events WHERE source = 'mobidrom' ORDER BY id");
+  r = await runSource(env, 'mobidrom');
+  ok(r.ok && r.fetched === 0, 'свежая пустая DATEX II публикация принимается как успешная синхронизация');
+  const afterEmpty = await rows(env, "SELECT id, status, miss_count FROM events WHERE source = 'mobidrom' ORDER BY id");
+  eq(afterEmpty.map((x) => x.miss_count), beforeEmpty.map((x) => x.miss_count + 1), 'первый свежий пустой ответ только увеличивает miss_count');
+  r = await runSource(env, 'mobidrom');
+  const afterEmptyTwice = await rows(env, "SELECT status FROM events WHERE source = 'mobidrom' AND status IN ('ACTIVE','LIVE')");
+  eq(afterEmptyTwice.length, 0, 'второй свежий пустой ответ завершает отсутствующие события');
+
+  // Старый пустой ответ отклоняется и не может обновить last_success_at.
+  const beforeStaleEmpty = await rows(env, "SELECT id, status, miss_count FROM events WHERE source = 'mobidrom' ORDER BY id");
+  const emptyStale = emptyFresh.replace(/<publicationTime>[^<]+<\/publicationTime>/, '<publicationTime>2026-12-17T13:15:07+01:00</publicationTime>');
+  globalThis.fetch = async (url, init) => /mobilitaetsdaten\.nrw/.test(String(url)) ? new Response(emptyStale, { status: 200 }) : realFetch(url, init);
+  r = await runSource(env, 'mobidrom');
+  const afterStaleEmpty = await rows(env, "SELECT id, status, miss_count FROM events WHERE source = 'mobidrom' ORDER BY id");
+  ok(!r.ok, 'устаревшая пустая публикация отклоняется');
+  eq(afterStaleEmpty, beforeStaleEmpty, 'устаревшая пустая публикация не меняет события и miss_count');
+
   // в ленте нет работ в Вуппертале (вся геометрия разобрана и лежит за городом): это пустой результат, а не ошибка
   const xmlOut = `<?xml version="1.0"?><d2LogicalModel xmlns="http://datex2.eu/schema/2/2_0"><payloadPublication>
     <situation id="S4">${rec('R4', 'MaintenanceWorks', { comment: 'Baustelle Düsseldorf Königsallee', pos: '51.2200 6.7700' })}</situation>

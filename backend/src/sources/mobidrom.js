@@ -526,16 +526,16 @@ function validateFeedEnvelope(input) {
 function parseFeed(input) {
   const xml = validateFeedEnvelope(input);
   const situations = situationBlocks(xml);
-  if (!situations.length) {
-    throw new Error('No DATEX II situation elements found; refusing empty sync');
-  }
+  const publicationTime = parseDate(firstTag(xml, ['publicationTime']));
 
+  // An empty SituationPublication is valid DATEX II. It is handled as an
+  // authoritative empty snapshot only when its publication timestamp is fresh.
   const parsed = situations.map(parseSituation).filter(Boolean);
-  if (!parsed.length) {
+  if (situations.length && !parsed.length) {
     throw new Error('No DATEX II situations could be parsed; refusing empty sync');
   }
 
-  return { situations, parsed };
+  return { situations, parsed, publicationTime };
 }
 
 function responsePreview(body) {
@@ -595,7 +595,39 @@ async function fetchFeed() {
 
 export async function run(ctx) {
   const xml = await fetchFeed();
-  const { situations, parsed } = parseFeed(xml);
+  const { situations, parsed, publicationTime } = parseFeed(xml);
+
+  // Empty feeds may close missing records only when the publisher's own
+  // publication timestamp proves this is a recent, complete snapshot.
+  if (!situations.length) {
+    if (!publicationTime) {
+      throw new Error('Empty DATEX II publication has no valid publicationTime; refusing empty sync');
+    }
+    const ageMs = ctx.now - publicationTime;
+    if (ageMs > 30 * 60 * 1000 || ageMs < -5 * 60 * 1000) {
+      throw new Error('Empty DATEX II publication is not fresh (publicationTime=' +
+        ISO(publicationTime) + ', age_minutes=' + Math.round(ageMs / 60000) + '); refusing empty sync');
+    }
+    const stats = await syncSource(ctx, meta.id, [], {
+      resolveMissing: true,
+      resolvedScopes: new Set([SCOPE])
+    });
+    return {
+      ...stats,
+      datex_situations: 0,
+      parsed_situations: 0,
+      situations_with_coordinates: 0,
+      situations_with_external_geometry: 0,
+      feed_complete_for_resolution: true,
+      situations_without_geometry: 0,
+      situations_without_city_coordinates: 0,
+      wuppertal_events: 0,
+      grouped_records: 0,
+      empty_publication: true,
+      publication_time: ISO(publicationTime)
+    };
+  }
+
   const withCoordinates = parsed.filter((item) => item.coordinates).length;
   const withExternalGeometry = parsed.filter(
     (item) => item.hasGeometry && !item.coordinates
