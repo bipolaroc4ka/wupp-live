@@ -18,13 +18,13 @@ export function redactUrl(u) {
   return String(u).replace(/(api_key|apikey|key|token)=[^&]+/gi, '$1=***');
 }
 
-export async function fetchWithRetry(url, { headers = {}, timeoutMs = 8000, retries = 2, backoffMs = 600 } = {}) {
+export async function fetchWithRetry(url, { headers = {}, timeoutMs = 8000, retries = 2, backoffMs = 600, cache } = {}) {
   let lastErr;
   for (let attempt = 0; attempt <= retries; attempt++) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
-      const res = await fetch(url, { headers, signal: ctrl.signal });
+      const res = await fetch(url, { headers, signal: ctrl.signal, ...(cache ? { cache } : {}) });
       clearTimeout(timer);
       if (res.status === 429 || res.status >= 500) {
         lastErr = new Error(`HTTP ${res.status} for ${redactUrl(url)}`);
