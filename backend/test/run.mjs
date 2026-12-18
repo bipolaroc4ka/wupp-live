@@ -443,7 +443,7 @@ console.log('\n[mobidrom] DATEX II: типы ограничений, време�
   // HTTP 200 с временно неполным XML не должен приводить к синхронизации пустого фида.
   let retryCalls = 0;
   globalThis.fetch = async (url, init) => {
-    if (!/mobilitaetsdaten\\.nrw/.test(String(url))) return realFetch(url, init);
+    if (!/mobilitaetsdaten\.nrw/.test(String(url))) return realFetch(url, init);
     retryCalls++;
     return new Response(retryCalls === 1 ? '<d2LogicalModel><payloadPublication>' : xml, { status: 200 });
   };
@@ -453,7 +453,7 @@ console.log('\n[mobidrom] DATEX II: типы ограничений, време�
   const beforeBadFeed = await rows(env, "SELECT id, status, miss_count FROM events WHERE source = 'mobidrom' ORDER BY id");
   let badFeedCalls = 0;
   globalThis.fetch = async (url, init) => {
-    if (!/mobilitaetsdaten\\.nrw/.test(String(url))) return realFetch(url, init);
+    if (!/mobilitaetsdaten\.nrw/.test(String(url))) return realFetch(url, init);
     badFeedCalls++;
     return new Response('<d2LogicalModel><payloadPublication>', { status: 200 });
   };
