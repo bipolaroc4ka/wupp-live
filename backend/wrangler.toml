@@ -19,6 +19,10 @@ database_id = "97ba1363-f8de-44b7-81d7-239074c6a100"
 [ai]
 binding = "AI"
 
+# Cloudflare preview builds require an explicit preview binding for Workers AI.
+[previews.ai]
+binding = "AI"
+
 # Четыре cron-триггера (лимит бесплатного плана — 5 на аккаунт).
 # Выражения ДОЛЖНЫ совпадать с CRON_MAP в src/cron.js.
 [triggers]
