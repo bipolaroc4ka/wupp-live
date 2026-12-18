@@ -426,9 +426,17 @@ console.log('\n[mobidrom] DATEX II: типы ограничений, време�
     <situation id="S4">${rec('R4', 'MaintenanceWorks', { comment: 'Baustelle Düsseldorf Königsallee', pos: '51.2200 6.7700' })}</situation>
     </payloadPublication><!-- ${'x'.repeat(300)} --></d2LogicalModel>`;
   const realFetch = globalThis.fetch;
-  globalThis.fetch = async (url, init) => /mobilitaetsdaten\.nrw/.test(String(url)) ? new Response(xml, { status: 200 }) : realFetch(url, init);
+  let mobidromFetchCache = null;
+  globalThis.fetch = async (url, init) => {
+    if (/mobilitaetsdaten\.nrw/.test(String(url))) {
+      mobidromFetchCache = init?.cache || null;
+      return new Response(xml, { status: 200 });
+    }
+    return realFetch(url, init);
+  };
   let r = await runSource(env, 'mobidrom');
   ok(r.ok, 'mobidrom: запуск');
+  eq(mobidromFetchCache, 'no-store', 'mobidrom: запрос обходит HTTP-кэш Cloudflare');
   const ev = await rows(env, 'SELECT * FROM events ORDER BY source_event_id');
   eq(ev.length, 2, 'сохранены только работы внутри города и не приостановленные');
   const lane = ev.find((e) => /Hardt/.test(e.title)), closed = ev.find((e) => /Friedrich/.test(e.title));
