@@ -504,8 +504,8 @@ async function makeEvent(ctx, situation) {
 
 function validateFeedEnvelope(input) {
   const xml = String(input || '').replace(/^\uFEFF/, '').trim();
-  if (xml.length < 1000) {
-    throw new Error('Mobidrom returned an unexpectedly small XML feed (' + xml.length + ' characters)');
+  if (!xml) {
+    throw new Error('Mobidrom returned an empty response');
   }
   const rootOpen = xml.match(/<(?:([\w.-]+):)?d2LogicalModel\b[^>]*>/i);
   if (!rootOpen) throw new Error('Mobidrom returned unexpected DATEX II XML: missing d2LogicalModel root');
