@@ -553,6 +553,7 @@ async function fetchFeed() {
       timeoutMs: 20000,
       retries: 2,
       backoffMs: 1000,
+      cache: 'no-store',
       headers: {
         accept: 'application/xml, text/xml, application/octet-stream',
         'user-agent': 'WuppertalLive/1.0'
